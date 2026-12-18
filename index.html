@@ -193,5 +193,136 @@ else node("small","Percentuali territoriali ancora da integrare.",v);
 status();
 render();
 </script>
+<style>
+header {
+  background:linear-gradient(145deg,#061528,#164c68);
+  padding:38px 16px;
+}
+body {background:#edf4f8}
+.card {box-shadow:0 4px 18px #12304712}
+#worldMap {
+  width:100%;
+  height:340px;
+  border-radius:18px;
+  background:#102e48;
+  overflow:hidden;
+  margin:16px 0;
+}
+</style>
+
+<link rel="stylesheet"
+href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+const oldRender = render;
+let worldMap = null;
+let worldData = null;
+
+render = function() {
+  if(worldMap){
+    worldMap.remove();
+    worldMap = null;
+  }
+
+  oldRender();
+
+  if(tab !== "Mappa") return;
+
+  const container = document.createElement("div");
+  container.id = "worldMap";
+  document.getElementById("view").prepend(container);
+
+  if(typeof L === "undefined"){
+    container.textContent = "Mappa non disponibile";
+    return;
+  }
+
+  worldMap = L.map(container,{
+    minZoom:1,
+    maxZoom:8,
+    worldCopyJump:true
+  }).setView([20,10],2);
+
+  const currentMap = worldMap;
+
+  L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+      attribution:"&copy; OpenStreetMap contributors",
+      maxZoom:8
+    }
+  ).addTo(currentMap);
+
+  const names = {
+    "Italy":"Italia",
+    "Norway":"Norvegia",
+    "Iceland":"Islanda",
+    "United States of America":"Stati Uniti",
+    "United States":"Stati Uniti",
+    "Thailand":"Thailandia",
+    "Vietnam":"Vietnam",
+    "Cambodia":"Cambogia",
+    "France":"Francia",
+    "Spain":"Spagna"
+  };
+
+  const visited = new Set(
+    visits.map(v=>v.country)
+  );
+
+  function drawCountries(data){
+    if(worldMap !== currentMap) return;
+
+    L.geoJSON(data,{
+      style:function(feature){
+        const name = feature.properties.ADMIN ||
+                     feature.properties.name;
+        const active = visited.has(names[name] || name);
+        return {
+          color:active?"#087e70":"#64748b",
+          weight:active?2:0.6,
+          fillColor:active?"#20c997":"#94a3b8",
+          fillOpacity:active?0.65:0.08
+        };
+      },
+      onEachFeature:function(feature,layer){
+        const name = feature.properties.ADMIN ||
+                     feature.properties.name;
+        const country = names[name] || name;
+        const cities = [...new Set(
+          visits.filter(v=>v.country===country)
+                .map(v=>v.city)
+        )];
+        layer.bindPopup(
+          country + " — " +
+          cities.length + " città visitate"
+        );
+      }
+    }).addTo(currentMap);
+  }
+
+  if(worldData){
+    drawCountries(worldData);
+  }else{
+    fetch("https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson")
+      .then(response=>{
+        if(!response.ok) throw new Error("Mappa");
+        return response.json();
+      })
+      .then(data=>{
+        worldData=data;
+        drawCountries(data);
+      })
+      .catch(()=>{
+        if(worldMap===currentMap){
+          const message=document.createElement("p");
+          message.textContent="Confini geografici non disponibili.";
+          container.after(message);
+        }
+      });
+  }
+};
 </body>
 </html>
