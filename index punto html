@@ -1,0 +1,197 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mondo Mio</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;font-family:system-ui;background:#edf3f6;color:#163047}
+header {background:#081b30;color:white;text-align:center;padding:30px 15px}
+header h1 {letter-spacing:4px;margin:0}
+main {max-width:650px;margin:auto;padding:20px 16px 100px}
+input,select,button {font:inherit;padding:12px;border-radius:10px;margin:5px 0}
+input,select {width:100%;border:1px solid #ccd5df;background:white}
+button {border:0;background:#16877b;color:white;cursor:pointer}
+button:disabled {opacity:.4}
+nav {position:fixed;bottom:0;width:100%;display:flex;background:#081b30;padding:8px 2px;justify-content:space-around}
+nav button {background:transparent;font-size:11px;padding:8px 3px}
+.card {background:white;padding:16px;margin:10px 0;border-radius:14px}
+.stamp {border:3px double #16877b;padding:24px;text-align:center;border-radius:15px;margin:12px 0;color:#16877b}
+small {color:#607080}
+</style>
+</head>
+<body>
+<header>
+<h1>🌍 MONDO MIO</h1>
+<p>Il mondo, un viaggio alla volta.</p>
+<small style="color:white">Versione 0.4.2</small>
+</header>
+<main>
+<p id="status">Avvio applicazione...</p>
+<div id="view"></div>
+</main>
+<nav>
+<button onclick="openTab('Mappa')">🌍 Mappa</button>
+<button onclick="openTab('Esplora')">🔎 Esplora</button>
+<button onclick="openTab('Viaggi')">🧳 Viaggi</button>
+<button onclick="openTab('Statistiche')">📊 Statistiche</button>
+<button onclick="openTab('Passaporto')">📕 Passaporto</button>
+</nav>
+<script>
+const db={
+"Italia":["Lecce","Bari","Roma","Milano","Napoli","Brindisi","Taranto","Firenze","Venezia","Torino","Palermo","Bologna","Genova","Verona","Pisa","Matera","Potenza","Catania","Messina"],
+"Norvegia":["Oslo","Bergen","Stavanger","Flåm","Aurland"],
+"Islanda":["Reykjavík","Akureyri","Vík"],
+"Stati Uniti":["New York","Miami","Los Angeles","Las Vegas","San Francisco"],
+"Thailandia":["Bangkok","Phuket","Chiang Mai"],
+"Vietnam":["Hanoi","Ho Chi Minh","Da Nang"],
+"Cambogia":["Siem Reap","Phnom Penh"],
+"Francia":["Parigi","Lione","Marsiglia"],
+"Spagna":["Madrid","Barcellona","Siviglia"]
+};
+const flags={"Italia":"🇮🇹","Norvegia":"🇳🇴","Islanda":"🇮🇸","Stati Uniti":"🇺🇸","Thailandia":"🇹🇭","Vietnam":"🇻🇳","Cambogia":"🇰🇭","Francia":"🇫🇷","Spagna":"🇪🇸"};
+let visits=[],last="",undo=null;
+let country="Italia",selected=[],period="",tab="Esplora";
+let storageOK=false;
+const key="mondomio042";
+const $=id=>document.getElementById(id);
+try{
+localStorage.setItem(key+"test","1");
+storageOK=true;
+localStorage.removeItem(key+"test");
+const data=JSON.parse(localStorage.getItem(key)||"null");
+if(data){visits=data.visits||[];last=data.last||""}
+}catch(e){storageOK=false}
+function status(){
+$("status").textContent=storageOK?
+(last?"Ultimo salvataggio: "+last:"Archivio locale disponibile"):
+"Attenzione: salvataggio permanente non disponibile";
+}
+function save(){
+last=new Date().toLocaleString("it-IT");
+try{
+localStorage.setItem(key,JSON.stringify({visits,last}));
+storageOK=true;
+}catch(e){storageOK=false}
+status();
+}
+function node(tag,text,parent){
+const n=document.createElement(tag);
+n.textContent=text;
+parent.appendChild(n);
+return n;
+}
+function button(text,action,parent){
+const b=node("button",text,parent);
+b.onclick=action;
+return b;
+}
+function snapshot(){
+undo=JSON.parse(JSON.stringify(visits));
+}
+function openTab(t){tab=t;render()}
+function render(){
+const v=$("view");
+v.replaceChildren();
+node("h2",tab,v);
+const nations=[...new Set(visits.map(x=>x.country))];
+const count=new Set(visits.map(x=>x.country+"/"+x.city)).size;
+if(tab==="Esplora"){
+const s=node("select","",v);
+Object.keys(db).forEach(c=>{
+const o=node("option",(flags[c]||"")+" "+c,s);
+o.value=c;
+});
+s.value=country;
+s.onchange=()=>{country=s.value;selected=[];render()};
+const q=node("input","",v);
+q.placeholder="Cerca una città...";
+const results=node("div","",v);
+q.oninput=()=>{
+results.replaceChildren();
+if(!q.value.trim())return;
+db[country].filter(c=>
+c.toLowerCase().includes(q.value.toLowerCase().trim())&&!selected.includes(c)
+).forEach(c=>button("+ "+c,()=>{selected.push(c);render()},results));
+};
+node("h3","Città selezionate ("+selected.length+")",v);
+selected.forEach(c=>{
+const row=node("div","",v);
+row.className="card";
+node("strong",c+" ",row);
+button("×",()=>{selected=selected.filter(x=>x!==c);render()},row);
+});
+node("p","Periodo del viaggio (facoltativo)",v);
+const d=node("input","",v);
+d.type="month";
+d.value=period;
+d.onchange=()=>period=d.value;
+const b=button("Salva visite ("+selected.length+")",()=>{
+snapshot();
+selected.forEach(city=>{
+if(!visits.some(x=>x.city===city&&x.country===country&&x.date===period)){
+visits.push({city,country,date:period});
+}
+});
+selected=[];period="";
+save();openTab("Viaggi");
+},v);
+b.disabled=!selected.length;
+if(!selected.length)node("small","Seleziona almeno una città.",v);
+}
+else if(tab==="Viaggi"){
+if(!visits.length)node("p","Inizia da Esplora per aggiungere il tuo primo viaggio.",v);
+visits.forEach((x,i)=>{
+const c=node("div","",v);c.className="card";
+node("h3",x.city,c);
+node("p",(flags[x.country]||"")+" "+x.country,c);
+node("small",x.date||"Periodo non indicato",c);
+button("Modifica",()=>{
+const d=node("input","",c);d.type="month";d.value=x.date;
+button("Salva modifiche",()=>{
+snapshot();x.date=d.value;save();render();
+},c);
+},c);
+button("Elimina",()=>{
+if(confirm("Eliminare questa visita?")){
+snapshot();visits.splice(i,1);save();render();
+}
+},c);
+});
+if(undo!==null)button("Annulla ultima modifica",()=>{
+visits=undo;undo=null;save();render();
+},v);
+button("Aggiungi altre città",()=>openTab("Esplora"),v);
+}
+else if(tab==="Passaporto"){
+node("h3",nations.length+" timbri collezionati",v);
+if(!nations.length)node("p","Il tuo primo timbro ti aspetta!",v);
+nations.forEach(c=>{
+const a=node("div","",v);a.className="stamp";
+node("h2",(flags[c]||"")+" "+c,a);
+node("p","VISITATO",a);
+button("Cronologia",()=>{
+const list=node("div","",a);
+visits.filter(x=>x.country===c).forEach(x=>node("p",x.city+" · "+(x.date||"Senza data"),list));
+},a);
+});
+}
+else{
+node("h3",nations.length+" nazioni visitate",v);
+node("h3",count+" città visitate",v);
+nations.forEach(c=>{
+const a=node("div","",v);a.className="card";
+node("strong",(flags[c]||"")+" "+c,a);
+node("p",new Set(visits.filter(x=>x.country===c).map(x=>x.city)).size+" città visitate",a);
+});
+if(tab==="Mappa")node("small","Cartografia interattiva ancora da integrare.",v);
+else node("small","Percentuali territoriali ancora da integrare.",v);
+}
+}
+status();
+render();
+</script>
+</body>
+</html>
